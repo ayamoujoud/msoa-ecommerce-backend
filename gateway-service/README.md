@@ -41,3 +41,12 @@ python -m uvicorn main:app --reload --port 8080
 - Implémenter `GET /registry/services`.
 - Remplacer les adresses statiques par la résolution dynamique.
 - Retour
+## Service Orders (Hiba Mhada)
+
+- Route ajoutée : `/orders/{path}` vers `http://localhost:8084/{path}`.
+- Exemple : `GET http://localhost:8080/orders/api/orders?userId=test`.
+- Tests effectués (direct sur 8084 puis via gateway sur 8080) :
+  - `GET /health` : même réponse.
+  - `GET /api/orders?userId=test` : même réponse (paramètres de requête conservés).
+  - `POST /api/orders` avec corps invalide : même code 400 et même JSON d'erreur.
+  - Orders arrêté : la gateway renvoie 503.
