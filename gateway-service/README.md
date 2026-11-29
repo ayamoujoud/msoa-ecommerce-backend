@@ -50,3 +50,15 @@ python -m uvicorn main:app --reload --port 8080
   - `GET /api/orders?userId=test` : même réponse (paramètres de requête conservés).
   - `POST /api/orders` avec corps invalide : même code 400 et même JSON d'erreur.
   - Orders arrêté : la gateway renvoie 503.
+
+## Service Registry en mémoire (Hiba Mhada)
+
+- Fichier : `gateway-service/registry.py` (routeur FastAPI inclus dans `main.py`).
+- Structure : dictionnaire en mémoire `nom logique -> adresse`.
+- `POST /registry/register` : corps JSON `{"name": "catalog-service", "address": "http://localhost:8082"}`. Renvoie 201 (nouveau service) ou 200 (adresse mise à jour), et 400 si `name` ou `address` est invalide.
+- `GET /registry/services` : renvoie tous les services enregistrés et leurs adresses.
+- `GET /registry/services/{name}` : renvoie l'adresse d'un service (404 s'il n'est pas enregistré).
+- `DELETE /registry/services/{name}` : retire un service du registry (404 s'il n'est pas enregistré).
+- `get_address(name)` (dans `registry.py`) : fonction utilisée pour la résolution dynamique, renvoie `None` si le service n'est pas enregistré.
+- Script `register-services.ps1` : enregistre les 6 services (`auth-service`, `catalog-service`, `inventory-service`, `orders-service`, `payments-service`, `shipping-service`) avec leurs ports. À relancer après chaque redémarrage de la gateway (registry en mémoire).
+- Tests effectués : enregistrement de `catalog-service`, consultation, changement d'adresse (8082 vers 9192), consultation d'un service, suppression, requêtes invalides (400, 404), enregistrement des 6 services par le script.

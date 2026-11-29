@@ -5,6 +5,9 @@ import httpx
 
 app = FastAPI(title="E-commerce API Gateway")
 
+from registry import router as registry_router
+app.include_router(registry_router)
+
 # Problem 1 : Routage statique
 SERVICES = {
     "catalog": "http://127.0.0.1:8082",
