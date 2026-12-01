@@ -1,22 +1,27 @@
-
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import Response
+from fastapi import FastAPI, Request
+from fastapi.responses import Response, JSONResponse
 import httpx
 
 app = FastAPI(title="E-commerce API Gateway")
 
-from registry import router as registry_router
+from registry import router as registry_router, get_address
 app.include_router(registry_router)
 
-# Problem 1 : Routage statique
-SERVICES = {
-    "catalog": "http://127.0.0.1:8082",
-    "shipping": "http://127.0.0.1:8086",
-    "inventory": "http://localhost:8083",
-    "orders": "http://localhost:8084",
-    "payements": "http://localhost:8085",
-    "auth": "http://localhost:8081"
+# Problem 2 : Service Discovery
+# Plus d'adresses en dur : on associe seulement le préfixe d'URL
+# au NOM LOGIQUE du service. L'adresse vient du registry.
+SERVICE_NAMES = {
+    "auth": "auth-service",
+    "catalog": "catalog-service",
+    "inventory": "inventory-service",
+    "orders": "orders-service",
+    "payments": "payments-service",
+    "payements": "payments-service",   # alias (ancienne faute de frappe)
+    "shipping": "shipping-service",
 }
+
+def error(status: int, code: str, message: str):
+    return JSONResponse(status_code=status, content={"error": code, "message": message})
 
 
 @app.api_route(
@@ -29,13 +34,17 @@ SERVICES = {
 )
 async def proxy(service: str, request: Request, path: str = ""):
 
-    address = SERVICES.get(service)
+    service_name = SERVICE_NAMES.get(service)
+    if service_name is None:
+        return error(404, "not_found", f"Aucune route pour '{service}'")
 
+    # Résolution dynamique via le Service Registry
+    address = get_address(service_name)
+
+    # Service non enregistré : 503, sans tenter de forward
     if address is None:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Service {service} unavailable"
-        )
+        return error(503, "service_unavailable",
+                     f"Service '{service_name}' non enregistré")
 
     # Construire l'URL du microservice
     url = f"{address.rstrip('/')}/{path.lstrip('/')}"
@@ -61,12 +70,9 @@ async def proxy(service: str, request: Request, path: str = ""):
                 content=await request.body(),
                 headers=headers
             )
-
         except httpx.RequestError:
-            raise HTTPException(
-                status_code=503,
-                detail=f"Service {service} is unavailable"
-            )
+            return error(503, "service_unavailable",
+                         f"Service '{service_name}' injoignable à {address}")
 
     excluded = {
         "content-length",

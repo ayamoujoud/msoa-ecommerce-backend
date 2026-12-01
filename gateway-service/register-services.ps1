@@ -1,6 +1,6 @@
 # Enregistre tous les microservices dans le Service Registry de la gateway.
 # À lancer quand la gateway tourne (le registry est en mémoire : relancer après chaque redémarrage de la gateway).
-$gateway = "http://localhost:8080"
+$gateway = "http://127.0.0.1:8080"
 
 $services = [ordered]@{
     "auth-service"      = "http://localhost:8081"
