@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+.env
+auth.db
+auth.db-*
+tests/*.log
+!tests/lab5_results.log
+!tests/kafka_check.log
+!tests/kafka_config.log
