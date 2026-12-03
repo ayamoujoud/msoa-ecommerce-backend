@@ -1,0 +1,10 @@
+
+__pycache__/
+*.pyc
+.venv/
+.git/
+.env
+*.log
+catalog.db
+catalog.db-shm
+catalog.db-wal

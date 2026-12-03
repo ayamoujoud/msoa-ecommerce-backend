@@ -1,10 +1,12 @@
+
+import os
 import json
 import uuid
 from datetime import datetime, timezone
 
 from kafka import KafkaProducer
 
-KAFKA_BROKER = "localhost:9092"
+KAFKA_BROKER = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 TOPIC = "ecommerce.events"
 
 
@@ -30,7 +32,7 @@ def publish_product_consulted(product_id):
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         future = producer.send(TOPIC, key=product_id, value=event)
-        future.get(timeout=5)  # attend l'accusé de réception du broker
+        future.get(timeout=5)
         producer.flush()
     finally:
         producer.close()

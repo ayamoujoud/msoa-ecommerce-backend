@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 from urllib.parse import quote
 from html import escape
+import os
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # LAB 4 - Kafka
 from kafka_producer import publish_product_consulted
 
-DB_PATH = Path(__file__).with_name("catalog.db")
+DB_PATH = Path(os.getenv("CATALOG_DB_PATH", str(Path(__file__).with_name("catalog.db"))))
 
 app = FastAPI(title="Catalog Service", version="1.0.0")
 
