@@ -45,12 +45,12 @@ services:
   #   depends_on:
   #     - api-gateway
 
-  # catalog-service:
-  #   image: ouatile/catalog-service:1.0
-  #   environment:
-  #     CATALOG_DB_PATH: /app/data/catalog.db
-  #   volumes:
-  #     - catalog_data:/app/data
+   catalog-service:
+     image: ouatile/catalog-service:1.0
+     environment:
+       CATALOG_DB_PATH: /app/data/catalog.db
+     volumes:
+       - catalog_data:/app/data
 
   # inventory-service:
   #   image: USER_INVENTORY/inventory-service:1.0
