@@ -27,10 +27,10 @@ services:
   # SERVICES DE L'ÉQUIPE (À décommenter dès que les images sont sur Docker Hub)
   
 
-  # api-gateway:
-  #   image: USER_GATEWAY/api-gateway:1.0
-  #   ports:
-  #     - "8080:8080"
+  api-gateway:
+    image: hibamhada/api-gateway:1.0
+    ports:
+      - "8080:8080"
 
   # auth-service:
   #   image: USER_AUTH/auth-service:1.0

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.env
+*.bak
+README.md
+register-services.ps1
