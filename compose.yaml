@@ -1,0 +1,92 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "15672:15672"
+
+  shipping-service:
+    image: fatimazahraab/shipping-service:1.0
+    environment:
+      PORT: 8086
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      DATABASE_URL: sqlite:///./data/shipping.db
+    ports:
+      - "8086:8086" # À retirer quand api-gateway sera décommenté en prod
+    volumes:
+      - shipping_data:/app/data
+    depends_on:
+      - rabbitmq
+
+ 
+  # SERVICES DE L'ÉQUIPE (À décommenter dès que les images sont sur Docker Hub)
+  
+
+  # api-gateway:
+  #   image: USER_GATEWAY/api-gateway:1.0
+  #   ports:
+  #     - "8080:8080"
+
+  # auth-service:
+  #   image: USER_AUTH/auth-service:1.0
+  #   environment:
+  #     AUTH_JWT_SECRET: "une-cle-secrete-tres-longue-de-plus-de-32-caracteres-2026"
+  #     AUTH_DB_PATH: /app/data/auth.db
+  #     REGISTRY_URL: http://api-gateway:8080
+  #     SERVICE_NAME: auth-service
+  #     SERVICE_ADDRESS: http://auth-service:8081
+  #   volumes:
+  #     - auth_data:/app/data
+  #   depends_on:
+  #     - api-gateway
+
+  # catalog-service:
+  #   image: ouatile/catalog-service:1.0
+  #   environment:
+  #     CATALOG_DB_PATH: /app/data/catalog.db
+  #   volumes:
+  #     - catalog_data:/app/data
+
+  # inventory-service:
+  #   image: USER_INVENTORY/inventory-service:1.0
+
+  # orders-service:
+  #   image: hibamhada/orders-service:1.0
+  #   environment:
+  #     CATALOG_URL: http://catalog-service:8082
+  #     SHIPPING_URL: http://shipping-service:8086
+  #     INVENTORY_URL: http://inventory-service:8083
+  #     DB_PATH: /app/data/orders.db
+  #   volumes:
+  #     - orders_data:/app/data
+  #   depends_on:
+  #     - catalog-service
+  #     - inventory-service
+  #     - shipping-service
+
+  # payments-service:
+  #   image: USER_PAYMENTS/payments-service:1.0
+  #   environment:
+  #     ORDERS_URL: http://orders-service:8084
+  #     RABBITMQ_HOST: rabbitmq
+  #     RABBITMQ_PORT: 5672
+  #     RABBITMQ_USER: guest
+  #     RABBITMQ_PASS: guest
+  #     DB_PATH: /app/data/payments.db
+  #   volumes:
+  #     - payments_data:/app/data
+  #   depends_on:
+  #     - orders-service
+  #     - rabbitmq
+
+volumes:
+  shipping_data:
+  auth_data:
+  catalog_data:
+  orders_data:
+  payments_data:

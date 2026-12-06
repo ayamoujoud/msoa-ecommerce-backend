@@ -1,8 +1,7 @@
-
 import json
 import logging
 import os
-#import time
+import time
 import pika
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -11,9 +10,8 @@ from .database import SessionLocal
 from .models import Shipment
 
 
-# ==========================================
 # CONFIGURATION LOGGING
-# ==========================================
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,9 +21,8 @@ logging.basicConfig(
 logger = logging.getLogger("shipping.rabbitmq")
 
 
-# ==========================================
 # CONFIGURATION RABBITMQ
-# ==========================================
+
 
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
 RABBITMQ_PORT = int(os.getenv("RABBITMQ_PORT", "5672"))
@@ -36,9 +33,8 @@ RABBITMQ_PASS = os.getenv("RABBITMQ_PASS", "guest")
 QUEUE_NAME = "shipping_requests"
 
 
-# ==========================================
 # EXTRACTION DES INFORMATIONS DE L'ADRESSE
-# ==========================================
+
 
 def extract_address(address):
     """
@@ -64,9 +60,8 @@ def extract_address(address):
     }
 
 
-# ==========================================
 # TRAITEMENT DU MESSAGE
-# ==========================================
+
 
 def process_shipment_message(body):
     """
@@ -159,9 +154,8 @@ def process_shipment_message(body):
         db.close()
 
 
-# ==========================================
 # CALLBACK DU CONSUMER
-# ==========================================
+
 
 def callback(ch, method, properties, body):
 
@@ -176,7 +170,7 @@ def callback(ch, method, properties, body):
         # Traiter le message
         process_shipment_message(body)
 
-         # PAUSE TEMPORAIRE POUR SIMULER UNE PANNE AVANT ACK
+        # PAUSE TEMPORAIRE POUR SIMULER UNE PANNE AVANT ACK
         #logger.warning("TEST : pause avant ACK pendant 15 secondes...")
         #time.sleep(15)
         
@@ -217,9 +211,8 @@ def callback(ch, method, properties, body):
         )
 
 
-# ==========================================
 # CONNEXION ET CONSOMMATION
-# ==========================================
+
 
 def start_consumer():
 
@@ -237,62 +230,65 @@ def start_consumer():
         retry_delay=5
     )
 
-    connection = None
+    while True:
+        connection = None
 
-    try:
+        try:
+            logger.info(
+                "Connecting to RabbitMQ at %s:%s...",
+                RABBITMQ_HOST,
+                RABBITMQ_PORT
+            )
 
-        logger.info("Connecting to RabbitMQ...")
+            connection = pika.BlockingConnection(parameters)
 
-        connection = pika.BlockingConnection(parameters)
+            channel = connection.channel()
 
-        channel = connection.channel()
+            # Déclarer la même queue que le Producer
+            channel.queue_declare(
+                queue=QUEUE_NAME,
+                durable=True,
+                exclusive=False,
+                auto_delete=False
+            )
 
-        # Déclarer la même queue que le Producer
-        channel.queue_declare(
-            queue=QUEUE_NAME,
-            durable=True,
-            exclusive=False,
-            auto_delete=False
-        )
+            # Limiter les messages non acquittés
+            channel.basic_qos(
+                prefetch_count=1
+            )
 
-        # Limiter les messages non acquittés
-        channel.basic_qos(
-            prefetch_count=1
-        )
+            # Consumer avec ACK manuel
+            channel.basic_consume(
+                queue=QUEUE_NAME,
+                on_message_callback=callback,
+                auto_ack=False
+            )
 
-        # Consumer avec ACK manuel
-        channel.basic_consume(
-            queue=QUEUE_NAME,
-            on_message_callback=callback,
-            auto_ack=False
-        )
+            logger.info("Connected to RabbitMQ successfully!")
+            logger.info("Waiting for messages in: %s", QUEUE_NAME)
 
-        logger.info("Connected to RabbitMQ successfully!")
-        logger.info("Waiting for messages in: %s", QUEUE_NAME)
+            channel.start_consuming()
 
-        channel.start_consuming()
+        except KeyboardInterrupt:
+            logger.info("Consumer stopped by user.")
+            break
 
-    except KeyboardInterrupt:
+        except Exception as error:
+            logger.error(
+                "RabbitMQ connection lost or unavailable (%s). Retrying in 5s...",
+                error
+            )
+            time.sleep(5)
 
-        logger.info("Consumer stopped by user.")
+        finally:
+            if connection is not None and connection.is_open:
+                connection.close()
 
-    except Exception:
-
-        logger.exception("RabbitMQ consumer error.")
-
-        raise
-
-    finally:
-
-        if connection is not None and connection.is_open:
-            connection.close()
-
-        logger.info("RabbitMQ connection closed.")
+            logger.info("RabbitMQ connection closed.")
 
 
-# ==========================================
 # EXECUTION
-# ==========================================
+
 
 if __name__ == "__main__":
     start_consumer()
