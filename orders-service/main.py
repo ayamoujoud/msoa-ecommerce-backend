@@ -90,10 +90,12 @@ with db() as c:
 
 
 def to_dict(row):
+    customer = json.loads(row["customer"])
     return {
         "id": row["id"],
         "userId": row["user_id"],
-        "customer": json.loads(row["customer"]),
+        "customer": customer,
+        "shippingAddress": f'{customer.get("address", "")}, {customer.get("city", "")}'.strip(", "),
         "items": json.loads(row["items"]),
         "total": row["total"],
         "status": row["status"],

@@ -55,19 +55,21 @@ services:
   # inventory-service:
   #   image: USER_INVENTORY/inventory-service:1.0
 
-  # orders-service:
-  #   image: hibamhada/orders-service:1.0
-  #   environment:
-  #     CATALOG_URL: http://catalog-service:8082
-  #     SHIPPING_URL: http://shipping-service:8086
-  #     INVENTORY_URL: http://inventory-service:8083
-  #     DB_PATH: /app/data/orders.db
-  #   volumes:
-  #     - orders_data:/app/data
-  #   depends_on:
-  #     - catalog-service
-  #     - inventory-service
-  #     - shipping-service
+  orders-service:
+     image: hibamhada/orders-service:1.0
+     ports:
+       - "8084:8084"
+     environment:
+       CATALOG_URL: http://catalog-service:8082
+       SHIPPING_URL: http://shipping-service:8086
+       INVENTORY_URL: http://inventory-service:8083
+       DB_PATH: /app/data/orders.db
+     volumes:
+       - orders_data:/app/data
+     depends_on:
+       - catalog-service
+       - inventory-service
+       - shipping-service
 
   # payments-service:
   #   image: USER_PAYMENTS/payments-service:1.0
