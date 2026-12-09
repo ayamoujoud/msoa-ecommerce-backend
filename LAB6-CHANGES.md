@@ -61,19 +61,45 @@ Pour arrêter la pile tout en conservant les volumes, exécuter `docker compose 
 
 ## 4. Publier les commits GitHub sur main
 
-Sur ce PC, Hajar doit se connecter avec son compte via le navigateur. Dans le clone local qui contient les commits, vérifier l’identité et le droit d’écriture avant de pousser.
+### Examiner les modifications avant de publier
+
+Ouvrir PowerShell dans le dossier `msoa-ecommerce-backend` qui contient les modifications locales. Les commandes suivantes actualisent la référence distante et affichent les changements, sans les publier.
+
+```powershell
+git switch main
+git fetch origin
+git remote get-url origin
+git status --short --branch
+git log --oneline origin/main..main
+git diff --stat origin/main...main
+git diff --check origin/main...main
+git diff origin/main...main -- inventory-service compose.yaml compose.local.yaml
+git merge-base --is-ancestor origin/main main
+$LASTEXITCODE
+```
+
+Le dépôt distant attendu est `https://github.com/ayamoujoud/msoa-ecommerce-backend.git`. La liste des commits doit contenir `255e3b9` (intégration d’Inventory) et les mises à jour du guide. `git diff --check` doit se terminer sans message. La dernière commande doit afficher `0`. Si elle affiche `1`, `main` sur GitHub contient des commits absents de la branche locale. Intégrer ces commits avant de publier. Les modifications des Labs 2 à 6 sont détaillées ci-dessous.
+
+### Vérifier le compte de Hajar
 
 ```powershell
 gh auth login --hostname github.com --git-protocol https --web
 gh auth switch --hostname github.com --user Hajar875
 gh api user --jq .login
 gh repo view ayamoujoud/msoa-ecommerce-backend --json viewerPermission --jq .viewerPermission
+```
+
+L’identité affichée doit être `Hajar875` et le droit doit être `WRITE`, `MAINTAIN` ou `ADMIN`. Exécuter le bloc suivant seulement après ces vérifications et la revue des changements.
+
+### Publier puis confirmer
+
+```powershell
 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin main
 git rev-parse HEAD
 git ls-remote origin refs/heads/main
 ```
 
-L’identité affichée doit être `Hajar875` et le droit doit être `WRITE`, `MAINTAIN` ou `ADMIN`. Après publication, la révision locale et celle de `refs/heads/main` doivent correspondre. Si GitHub exige une pull request ou indique que `main` a avancé, respecter cette règle ou intégrer les nouveaux commits avant de réessayer.
+Après publication, la révision locale et celle de `refs/heads/main` doivent correspondre. Si GitHub exige une pull request ou indique que `main` a avancé, respecter cette règle ou intégrer les nouveaux commits avant de réessayer.
 
 ## Lab 2 — Développement des microservices
 
