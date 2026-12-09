@@ -84,13 +84,13 @@ L’identité affichée doit être `Hajar875` et le droit doit être `WRITE`, `M
 
 - Conservation de l’appel gRPC `CheckStock` de la branche Inventory. Ajout de `Check`, `Reserve` et `Release` pour satisfaire le contrat déjà utilisé par Orders.
 - Les appels gRPC réutilisent la logique de stock des routes REST. Le serveur gRPC démarre et s’arrête avec l’application Inventory.
-- Les essais locaux ont couvert la disponibilité, la réservation, le refus pour stock insuffisant et la libération. Les flux Kafka et RabbitMQ étaient déjà présents dans le dépôt. Leur exécution de bout en bout reste à vérifier.
+- Les essais locaux ont couvert la disponibilité, la réservation, le refus pour stock insuffisant et la libération. Les flux Kafka et RabbitMQ étaient déjà présents dans le dépôt. Le test local a confirmé la consommation par Analytics d’un événement de consultation publié dans Kafka et la création d’une expédition après un paiement simulé via RabbitMQ.
 
 ## Lab 5 — Passerelle et découverte de services
 
 - La passerelle et le registre de services étaient déjà intégrés à `main`, notamment par les commits `31ffb82` et `2647e29`. Le sujet du Lab 5 n’était pas dans le dossier fourni.
 - Au démarrage sous Compose, la passerelle initialise son registre avec les adresses internes des six microservices, dont Inventory. Les opérations existantes d’enregistrement, de consultation et de suppression restent disponibles.
-- La configuration Compose a été validée. Le routage via la passerelle reste à vérifier avec la pile démarrée.
+- La configuration Compose a été validée. Le registre a affiché les six microservices et une requête via la passerelle vers chacun a renvoyé HTTP 200.
 
 ## Lab 6 — Conteneurisation et déploiement
 
@@ -102,7 +102,7 @@ L’identité affichée doit être `Hajar875` et le droit doit être `WRITE`, `M
 
 ### Vérifications effectuées
 
-Les deux configurations Compose ont passé la validation. Les essais REST et gRPC d’Inventory ont réussi avec une base SQLite temporaire. Le moteur Docker était arrêté lors de la vérification. Les constructions d’images, le test avec MySQL et les courtiers de messages ainsi que le déploiement complet restent à effectuer. Une base Inventory neuve est vide. Il faut charger du stock pour les identifiants du catalogue avant de tester la commande.
+Les deux configurations Compose ont passé la validation. Les essais REST et gRPC d’Inventory ont réussi avec une base SQLite temporaire. Les huit images applicatives ont été construites localement. MySQL, Kafka et RabbitMQ ont démarré avec un état sain. Le test de commande a utilisé un stock de démonstration dans MySQL, puis a confirmé la réservation gRPC, le paiement simulé et la création de l’expédition. Une base Inventory neuve doit être alimentée avant de reproduire ce test.
 ### Publication et déploiement depuis un registre
 
 Publier les quatre images ci-dessous sous des noms accessibles à l’équipe, puis renseigner les variables dans le fichier `.env` de la machine de déploiement.
