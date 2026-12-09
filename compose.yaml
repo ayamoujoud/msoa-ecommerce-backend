@@ -1,4 +1,45 @@
 services:
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    # Pas de port publie : seuls les conteneurs du reseau Compose y accedent (kafka:9092)
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  # Cree les topics avant le demarrage des producteurs (3 partitions, retention 7 jours)
+  kafka-init:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        for t in auth-events ecommerce.events; do
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists
+        --topic $$t --partitions 3 --replication-factor 1 --config retention.ms=604800000 || exit 1;
+        done
+    restart: "no"
+
   rabbitmq:
     image: rabbitmq:3-management
     environment:
@@ -30,27 +71,37 @@ services:
   api-gateway:
     image: hibamhada/api-gateway:1.0
     ports:
-      - "8080:8080"
+      - "${GATEWAY_PORT:-8080}:8080"
 
-  # auth-service:
-  #   image: USER_AUTH/auth-service:1.0
-  #   environment:
-  #     AUTH_JWT_SECRET: "une-cle-secrete-tres-longue-de-plus-de-32-caracteres-2026"
-  #     AUTH_DB_PATH: /app/data/auth.db
-  #     REGISTRY_URL: http://api-gateway:8080
-  #     SERVICE_NAME: auth-service
-  #     SERVICE_ADDRESS: http://auth-service:8081
-  #   volumes:
-  #     - auth_data:/app/data
-  #   depends_on:
-  #     - api-gateway
+  auth-service:
+    image: hibahypen1/auth-service:1.0
+    environment:
+      # Secret a surcharger via un fichier .env (non versionne) : AUTH_JWT_SECRET=...
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-une-cle-secrete-tres-longue-de-plus-de-32-caracteres-2026}
+      AUTH_DB_PATH: /app/data/auth.db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REGISTRY_URL: http://api-gateway:8080
+      SERVICE_NAME: auth-service
+      SERVICE_ADDRESS: http://auth-service:8081
+    volumes:
+      - auth_data:/app/data
+    # Pas de port publie : AUTH est joint uniquement via le Gateway (/auth/...)
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      api-gateway:
+        condition: service_started
 
-   catalog-service:
-     image: ouatile/catalog-service:1.0
-     environment:
-       CATALOG_DB_PATH: /app/data/catalog.db
-     volumes:
-       - catalog_data:/app/data
+  catalog-service:
+    image: ouatile/catalog-service:1.0
+    environment:
+      CATALOG_DB_PATH: /app/data/catalog.db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    volumes:
+      - catalog_data:/app/data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
 
   # inventory-service:
   #   image: USER_INVENTORY/inventory-service:1.0
@@ -68,7 +119,7 @@ services:
        - orders_data:/app/data
      depends_on:
        - catalog-service
-       - inventory-service
+       # - inventory-service   (a reactiver quand l'image inventory sera publiee)
        - shipping-service
 
   # payments-service:
@@ -87,6 +138,7 @@ services:
   #     - rabbitmq
 
 volumes:
+  kafka_data:
   shipping_data:
   auth_data:
   catalog_data:
