@@ -1,0 +1,25 @@
+services:
+  api-gateway:
+    build: ./gateway-service
+    pull_policy: build
+  auth-service:
+    build: ./auth-service
+    pull_policy: build
+  catalog-service:
+    build: ./catalog-service
+    pull_policy: build
+  inventory-service:
+    build: ./inventory-service
+    pull_policy: build
+  shipping-service:
+    build: ./shipping-service
+    pull_policy: build
+  orders-service:
+    build: ./orders-service
+    pull_policy: build
+  payments-service:
+    build: ./payments-service
+    pull_policy: build
+  analytics-service:
+    build: ./analytics-service
+    pull_policy: build

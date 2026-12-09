@@ -43,33 +43,44 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ecommerce}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ecommerce-local}
     ports:
-      - "15672:15672"
+      - "127.0.0.1:15672:15672"
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   shipping-service:
-    image: fatimazahraab/shipping-service:1.0
+    image: ${SHIPPING_IMAGE:-msoa-lab6/shipping-service:1.1}
     environment:
       PORT: 8086
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
-      RABBITMQ_USER: guest
-      RABBITMQ_PASS: guest
+      RABBITMQ_USER: ${RABBITMQ_USER:-ecommerce}
+      RABBITMQ_PASS: ${RABBITMQ_PASSWORD:-ecommerce-local}
       DATABASE_URL: sqlite:///./data/shipping.db
     ports:
-      - "8086:8086" # À retirer quand api-gateway sera décommenté en prod
+      - "127.0.0.1:8086:8086" # Direct local checks
     volumes:
       - shipping_data:/app/data
     depends_on:
-      - rabbitmq
+      rabbitmq:
+        condition: service_healthy
 
- 
-  # SERVICES DE L'ÉQUIPE (À décommenter dès que les images sont sur Docker Hub)
-  
 
   api-gateway:
-    image: hibamhada/api-gateway:1.0
+    image: ${GATEWAY_IMAGE:-msoa-lab6/api-gateway:1.1}
+    environment:
+      INITIAL_SERVICE_ADDRESSES: >-
+        {"auth-service":"http://auth-service:8081","catalog-service":"http://catalog-service:8082",
+        "inventory-service":"http://inventory-service:8083","orders-service":"http://orders-service:8084",
+        "payments-service":"http://payments-service:8085","shipping-service":"http://shipping-service:8086"}
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
 
@@ -103,41 +114,71 @@ services:
       kafka-init:
         condition: service_completed_successfully
 
-  # inventory-service:
-  #   image: USER_INVENTORY/inventory-service:1.0
+  inventory-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: inventory
+      MYSQL_USER: inventory
+      MYSQL_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-local}
+      MYSQL_ROOT_PASSWORD: ${INVENTORY_ROOT_PASSWORD:-inventory-root-local}
+    volumes:
+      - inventory_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  inventory-service:
+    image: ${INVENTORY_IMAGE:-msoa-lab6/inventory-service:1.0}
+    environment:
+      DB_HOST: inventory-db
+      DB_PORT: "3306"
+      DB_USER: inventory
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-local}
+      DB_NAME: inventory
+    depends_on:
+      inventory-db:
+        condition: service_healthy
 
   orders-service:
-     image: hibamhada/orders-service:1.0
-     ports:
-       - "8084:8084"
-     environment:
-       CATALOG_URL: http://catalog-service:8082
-       SHIPPING_URL: http://shipping-service:8086
-       INVENTORY_URL: http://inventory-service:8083
-       DB_PATH: /app/data/orders.db
-     volumes:
-       - orders_data:/app/data
-     depends_on:
-       - catalog-service
-       # - inventory-service   (a reactiver quand l'image inventory sera publiee)
-       - shipping-service
+    image: hibamhada/orders-service:1.0
+    environment:
+      CATALOG_URL: http://catalog-service:8082
+      SHIPPING_URL: http://shipping-service:8086
+      INVENTORY_GRPC_ADDR: inventory-service:50051
+      DB_PATH: /app/data/orders.db
+    volumes:
+      - orders_data:/app/data
+    depends_on:
+      - catalog-service
+      - inventory-service
+      - shipping-service
 
-   payments-service:
-     image: ayamoujoud/payments-service:1.0
-     ports:["8085:8085"]
-     environment:
-       ORDERS_URL: http://orders-service:8084
-       RABBITMQ_HOST: rabbitmq
-       RABBITMQ_PORT: 5672
-       RABBITMQ_USER: guest
-       RABBITMQ_PASS: guest
-       DB_PATH: /data/payments.db
-     volumes:
-       - payments_data:/app/data
-     depends_on:
-       - orders-service
-       - rabbitmq:
-        condition : service_healthy
+  payments-service:
+    image: ayamoujoud/payments-service:1.0
+    environment:
+      ORDERS_URL: http://orders-service:8084
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-ecommerce}
+      RABBITMQ_PASS: ${RABBITMQ_PASSWORD:-ecommerce-local}
+      DB_PATH: /app/data/payments.db
+    volumes:
+      - payments_data:/app/data
+    depends_on:
+      orders-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
+  analytics-service:
+    image: ${ANALYTICS_IMAGE:-msoa-lab6/analytics-service:1.0}
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
 
 volumes:
   kafka_data:
@@ -146,3 +187,5 @@ volumes:
   catalog_data:
   orders_data:
   payments_data:
+  inventory_data:
+  rabbitmq_data:

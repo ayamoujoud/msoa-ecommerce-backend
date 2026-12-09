@@ -1,5 +1,6 @@
 
 import json
+import os
 import sys
 from collections import Counter
 
@@ -7,7 +8,7 @@ from kafka import KafkaConsumer
 from kafka.errors import KafkaError
 
 TOPIC = "ecommerce.events"
-BOOTSTRAP_SERVERS = "localhost:9092"
+BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 
 # Mode replay : relire les événements depuis le début
 REPLAY = "--replay" in sys.argv

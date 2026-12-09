@@ -1,3 +1,5 @@
+import json
+import os
 import threading
 
 from fastapi import APIRouter
@@ -7,7 +9,7 @@ from pydantic import BaseModel
 router = APIRouter()
 
 # Registry en mémoire : nom logique -> adresse réseau
-_registry = {}
+_registry = json.loads(os.getenv("INITIAL_SERVICE_ADDRESSES", "{}"))
 _lock = threading.Lock()
 
 
