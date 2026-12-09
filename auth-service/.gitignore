@@ -8,3 +8,5 @@ tests/*.log
 !tests/lab5_results.log
 !tests/kafka_check.log
 !tests/kafka_config.log
+!tests/lab6_results.log
+!tests/lab6_compose_results.log
