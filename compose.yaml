@@ -71,20 +71,22 @@ services:
        - inventory-service
        - shipping-service
 
-  # payments-service:
-  #   image: USER_PAYMENTS/payments-service:1.0
-  #   environment:
-  #     ORDERS_URL: http://orders-service:8084
-  #     RABBITMQ_HOST: rabbitmq
-  #     RABBITMQ_PORT: 5672
-  #     RABBITMQ_USER: guest
-  #     RABBITMQ_PASS: guest
-  #     DB_PATH: /app/data/payments.db
-  #   volumes:
-  #     - payments_data:/app/data
-  #   depends_on:
-  #     - orders-service
-  #     - rabbitmq
+   payments-service:
+     image: ayamoujoud/payments-service:1.0
+     ports:["8085:8085"]
+     environment:
+       ORDERS_URL: http://orders-service:8084
+       RABBITMQ_HOST: rabbitmq
+       RABBITMQ_PORT: 5672
+       RABBITMQ_USER: guest
+       RABBITMQ_PASS: guest
+       DB_PATH: /data/payments.db
+     volumes:
+       - payments_data:/app/data
+     depends_on:
+       - orders-service
+       - rabbitmq:
+        condition : service_healthy
 
 volumes:
   shipping_data:
