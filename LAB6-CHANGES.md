@@ -5,10 +5,10 @@ Ce bilan décrit les modifications apportées au dépôt de l’équipe. Il indi
 
 ## 1. Cloner et vérifier les prérequis
 
-Exécuter les commandes dans PowerShell avec Git et Docker Desktop installés. Démarrer Docker Desktop avant de lancer la pile.
+Exécuter les blocs de commandes dans PowerShell, dans l’ordre indiqué. Installer Git et Docker Desktop au préalable, puis démarrer Docker Desktop avant de lancer la pile. Aucun dossier LABS préalable n’est nécessaire. Git crée le dossier du projet dans Téléchargements.
 
 ```powershell
-Set-Location "$env:USERPROFILE\Downloads\LABS"
+Set-Location "$env:USERPROFILE\Downloads"
 git clone https://github.com/ayamoujoud/msoa-ecommerce-backend.git
 Set-Location .\msoa-ecommerce-backend
 git switch main
@@ -18,7 +18,7 @@ docker compose version
 docker info --format '{{.ServerVersion}}'
 ```
 
-Le dépôt GitHub est public, donc le clonage est possible sans connexion. Si le dossier existe déjà, passer directement à `Set-Location .\msoa-ecommerce-backend`. Vérifier que `git log` affiche le commit d’intégration `255e3b9`. Tant que ce commit n’est pas publié sur GitHub, utiliser le clone local préparé qui le contient. Sur une installation Docker fonctionnelle, la dernière commande affiche la version du moteur.
+Le dépôt GitHub est public, donc le clonage est possible sans connexion. Si le projet a déjà été cloné ailleurs, ouvrir ce dossier dans PowerShell et reprendre à git switch main. Si le dossier existe déjà dans Téléchargements, passer directement à `Set-Location .\msoa-ecommerce-backend`. Vérifier que `git log` affiche le commit d’intégration `255e3b9`. Tant que ce commit n’est pas publié sur GitHub, utiliser le clone local préparé qui le contient. Sur une installation Docker fonctionnelle, la dernière commande affiche la version du moteur.
 
 ## 2. Construire et démarrer la pile
 
@@ -116,7 +116,7 @@ Publier les quatre images ci-dessous sous des noms accessibles à l’équipe, p
 
 Exemple pour Inventory, après connexion à Docker Hub et remplacement de `COMPTE_DOCKERHUB` par le compte de publication.
 
-```sh
+```powershell
 docker tag msoa-lab6/inventory-service:1.0 COMPTE_DOCKERHUB/inventory-service:1.0
 docker push COMPTE_DOCKERHUB/inventory-service:1.0
 docker pull COMPTE_DOCKERHUB/inventory-service:1.0
