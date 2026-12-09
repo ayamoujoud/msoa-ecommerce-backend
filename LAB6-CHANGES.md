@@ -25,7 +25,7 @@ Le dépôt GitHub est public, donc le clonage est possible sans connexion. Si le
 ```powershell
 $compose = @('-f', 'compose.yaml', '-f', 'compose.local.yaml')
 docker compose @compose config --quiet
-docker compose @compose up -d --build
+docker compose @compose up -d --build --wait
 docker compose @compose ps -a
 docker compose @compose logs --tail 50 inventory-service api-gateway
 ```
@@ -33,6 +33,14 @@ docker compose @compose logs --tail 50 inventory-service api-gateway
 La validation réussit sans message. Après le démarrage, les services de la pile devraient être en cours d’exécution, MySQL, Kafka et RabbitMQ devraient apparaître en bonne santé et `kafka-init` devrait se terminer avec le code 0. Les journaux d’Inventory devraient indiquer qu’Uvicorn écoute sur le port 8083. En cas d’erreur de connexion au moteur Docker, vérifier que Docker Desktop fonctionne en mode conteneurs Linux.
 
 ## 3. Vérifier les réponses attendues
+
+Une fois la pile démarrée, ouvrir Swagger UI dans le navigateur par défaut depuis PowerShell.
+
+```powershell
+Start-Process 'http://localhost:8080/docs'
+```
+
+La page doit afficher le titre **E-commerce API Gateway** et la liste des opérations de l’API.
 
 ```powershell
 $base = 'http://localhost:8080'
