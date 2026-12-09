@@ -1,6 +1,71 @@
-# Bilan des modifications — Labs 2 à 6
+# Guide de lancement et bilan — Labs 2 à 6
 
 Ce bilan décrit les modifications apportées au dépôt de l’équipe. Il indique également les éléments déjà présents et les vérifications qui restent à effectuer.
+
+
+## 1. Cloner et vérifier les prérequis
+
+Exécuter les commandes dans PowerShell avec Git et Docker Desktop installés. Démarrer Docker Desktop avant de lancer la pile.
+
+```powershell
+Set-Location "$env:USERPROFILE\Downloads\LABS"
+git clone https://github.com/ayamoujoud/msoa-ecommerce-backend.git
+Set-Location .\msoa-ecommerce-backend
+git switch main
+git status --short --branch
+git log -3 --oneline
+docker compose version
+docker info --format '{{.ServerVersion}}'
+```
+
+Le dépôt GitHub est public, donc le clonage est possible sans connexion. Si le dossier existe déjà, passer directement à `Set-Location .\msoa-ecommerce-backend`. Vérifier que `git log` affiche le commit d’intégration `255e3b9`. Tant que ce commit n’est pas publié sur GitHub, utiliser le clone local préparé qui le contient. Sur une installation Docker fonctionnelle, la dernière commande affiche la version du moteur.
+
+## 2. Construire et démarrer la pile
+
+```powershell
+$compose = @('-f', 'compose.yaml', '-f', 'compose.local.yaml')
+docker compose @compose config --quiet
+docker compose @compose up -d --build
+docker compose @compose ps -a
+docker compose @compose logs --tail 50 inventory-service api-gateway
+```
+
+La validation réussit sans message. Après le démarrage, les services de la pile devraient être en cours d’exécution, MySQL, Kafka et RabbitMQ devraient apparaître en bonne santé et `kafka-init` devrait se terminer avec le code 0. Les journaux d’Inventory devraient indiquer qu’Uvicorn écoute sur le port 8083. En cas d’erreur de connexion au moteur Docker, vérifier que Docker Desktop fonctionne en mode conteneurs Linux.
+
+## 3. Vérifier les réponses attendues
+
+```powershell
+$base = 'http://localhost:8080'
+Invoke-RestMethod "$base/registry/services"
+Invoke-RestMethod "$base/inventory"
+Invoke-RestMethod "$base/catalog/products"
+Invoke-RestMethod -Method Post "$base/inventory/api/inventory/check" `
+  -ContentType 'application/json' `
+  -Body '{"items":[{"productId":2147483647,"quantity":1}]}'
+```
+
+- Le registre devrait afficher les adresses internes d’Auth, Catalog, Inventory, Orders, Payments et Shipping.
+- Inventory devrait répondre par `{"message":"Inventory Service is running!"}`.
+- Le catalogue devrait retourner une liste JSON de produits. La liste dépend des données présentes.
+- Pour cet identifiant absent d’une base neuve, la vérification du stock devrait répondre par `{"available":false}`.
+
+Pour arrêter la pile tout en conservant les volumes, exécuter `docker compose @compose down`.
+
+## 4. Publier les commits GitHub sur main
+
+Sur ce PC, Hajar doit se connecter avec son compte via le navigateur. Dans le clone local qui contient les commits, vérifier l’identité et le droit d’écriture avant de pousser.
+
+```powershell
+gh auth login --hostname github.com --git-protocol https --web
+gh auth switch --hostname github.com --user Hajar875
+gh api user --jq .login
+gh repo view ayamoujoud/msoa-ecommerce-backend --json viewerPermission --jq .viewerPermission
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin main
+git rev-parse HEAD
+git ls-remote origin refs/heads/main
+```
+
+L’identité affichée doit être `Hajar875` et le droit doit être `WRITE`, `MAINTAIN` ou `ADMIN`. Après publication, la révision locale et celle de `refs/heads/main` doivent correspondre. Si GitHub exige une pull request ou indique que `main` a avancé, respecter cette règle ou intégrer les nouveaux commits avant de réessayer.
 
 ## Lab 2 — Développement des microservices
 
@@ -35,19 +100,9 @@ Ce bilan décrit les modifications apportées au dépôt de l’équipe. Il indi
 - La passerelle conserve le port hôte 8080 par défaut. Shipping et l’interface de gestion de RabbitMQ sont accessibles localement sur l’interface de bouclage. Les services communiquent entre eux à l’aide des noms DNS de Compose.
 - Une machine virtuelle par service embarque son propre système d’exploitation. Les conteneurs partagent le noyau de l’hôte, ce qui réduit le coût en ressources et le temps de démarrage. Inventory utilise des fichiers Python et des stubs gRPC déjà générés, sans étape de compilation de l’application.
 
-### Validation et lancement local
-
-```sh
-docker build -t msoa-lab6/inventory-service:1.0 ./inventory-service
-docker compose config --quiet
-docker compose -f compose.yaml -f compose.local.yaml config --quiet
-docker compose -f compose.yaml -f compose.local.yaml up -d --build
-curl -f http://localhost:8080/registry/services
-curl -f http://localhost:8080/inventory
-```
+### Vérifications effectuées
 
 Les deux configurations Compose ont passé la validation. Les essais REST et gRPC d’Inventory ont réussi avec une base SQLite temporaire. Le moteur Docker était arrêté lors de la vérification. Les constructions d’images, le test avec MySQL et les courtiers de messages ainsi que le déploiement complet restent à effectuer. Une base Inventory neuve est vide. Il faut charger du stock pour les identifiants du catalogue avant de tester la commande.
-
 ### Publication et déploiement depuis un registre
 
 Publier les quatre images ci-dessous sous des noms accessibles à l’équipe, puis renseigner les variables dans le fichier `.env` de la machine de déploiement.
