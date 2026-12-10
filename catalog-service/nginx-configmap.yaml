@@ -1,0 +1,10 @@
+﻿apiVersion: v1
+data:
+  nginx.conf: "\r\nevents {}\r\n\r\nhttp {\r\n    upstream catalog_backend {\r\n        server
+    10.244.0.9:8082 weight=1;\r\n        server 10.244.0.5:8082 weight=2;\r\n        server
+    10.244.0.7:8082 weight=3;\r\n    }\r\n\r\n    server {\r\n        listen 80;\r\n\r\n
+    \       location / {\r\n            proxy_pass http://catalog_backend;\r\n            add_header
+    X-Backend $upstream_addr always;\r\n        }\r\n    }\r\n}\r\n"
+kind: ConfigMap
+metadata:
+  name: catalog-nginx-config
