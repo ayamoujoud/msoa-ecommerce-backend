@@ -1,4 +1,3 @@
-
 __pycache__/
 *.pyc
 .venv/
@@ -8,3 +7,4 @@ __pycache__/
 catalog.db
 catalog.db-shm
 catalog.db-wal
+migration/

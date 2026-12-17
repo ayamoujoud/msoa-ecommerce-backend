@@ -1,4 +1,3 @@
-
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,15 +14,18 @@ spec:
     spec:
       containers:
         - name: catalog
-          image: ouatile/catalog-service:1.0
+          image: ouatile/catalog-service:2.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8082
           env:
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: "kafka:19092"
-            - name: CATALOG_DB_PATH
-              value: "/app/catalog.db"
+            - name: CATALOG_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-db-secret
+                  key: database-url
           resources:
             requests:
               cpu: "100m"
