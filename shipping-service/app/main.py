@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from uuid import uuid4
 from datetime import datetime, timezone
 
+from .kafka_producer import publish_shipping_event
 from .database import Base, engine, get_db
 from .models import (
     Shipment,
@@ -125,6 +126,7 @@ def create_shipment(
             detail="Shipment already exists for this order"
         )
 
+    publish_shipping_event("ShipmentCreated", shipment)
     return shipment
 
 
@@ -167,4 +169,6 @@ def update_shipment_status(
     db.commit()
     db.refresh(shipment)
 
+    event_type = "ShipmentCancelled" if new_status == "CANCELLED" else "ShipmentStatusUpdated"
+    publish_shipping_event(event_type, shipment)
     return shipment
