@@ -9,18 +9,19 @@ from datetime import datetime
 class Shipment(Base):
     __tablename__ = "shipments"
 
-    id = Column(String, primary_key=True, index=True)
-    orderId = Column(String, unique=True, nullable=False, index=True)
+    id = Column("id", String, primary_key=True, index=True)
+    orderId = Column("order_id", String, unique=True, nullable=False, index=True)
 
-    name = Column(String, nullable=False)
-    address = Column(String, nullable=False)
-    city = Column(String, nullable=False)
+    name = Column("recipient_name", String, nullable=False)
+    address = Column("address", String, nullable=False)
+    city = Column("city", String, nullable=False)
 
-    trackingNumber = Column(String, unique=True, nullable=False)
-    status = Column(String, nullable=False, default="PREPARING")
+    trackingNumber = Column("tracking_number", String, unique=True, nullable=False)
+    status = Column("status", String, nullable=False, default="PREPARING")
 
-    createdAt = Column(DateTime(timezone=True), server_default=func.now())
+    createdAt = Column("created_at", DateTime(timezone=True), server_default=func.now())
     updatedAt = Column(
+        "updated_at",
         DateTime(timezone=True),
         server_default=func.now(),
         onupdate=func.now()

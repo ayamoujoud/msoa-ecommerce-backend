@@ -1,5 +1,5 @@
 venv/
 __pycache__/
 *.pyc
-shipping.db
+*.db
 .env
