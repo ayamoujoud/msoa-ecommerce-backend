@@ -1,0 +1,4 @@
+fastapi==0.162.5
+uvicorn==0.54.0
+psycopg[binary]
+kafka-python==2.3.0

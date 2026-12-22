@@ -16,6 +16,9 @@ from pydantic import BaseModel
 # >>> RABBITMQ
 from rabbitmq_publisher import publish_shipment_requested
 
+# >>> KAFKA
+from kafka_publisher import publish_payment_event
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("payments")
 
@@ -33,7 +36,7 @@ PAYABLE_STATUSES = set(
     os.getenv("PAYABLE_STATUSES", "PENDING,CREATED,PENDING_PAYMENT").split(",")
 )
 
-app = FastAPI(title="Payments Service", version="2.1.0")
+app = FastAPI(title="Payments Service", version="2.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -194,6 +197,12 @@ async def notify_shipping(order_id: str, order: dict) -> None:
         logger.error("Échec publication ShipmentRequested (commande %s) : %s", order_id, e)
 
 
+# >>> KAFKA
+async def publish_event(event_type: str, payment: dict) -> None:
+    """Publie l'événement dans un thread (kafka-python est bloquant)."""
+    await asyncio.to_thread(publish_payment_event, event_type, payment)
+
+
 # ---------- Endpoints ----------
 @app.get("/health")
 def health():
@@ -241,6 +250,7 @@ def refund_payment(order_id: str):
             """,
             (order_id,),
         ).fetchone()
+        refunded_now = row is not None
         if row is None:
             row = conn.execute(
                 "SELECT * FROM payments WHERE order_id = %s AND status = 'REFUNDED' "
@@ -250,7 +260,11 @@ def refund_payment(order_id: str):
     if row is None:
         raise ApiError(404, f"No successful payment to refund for order {order_id}")
     logger.info("Paiement %s remboursé (commande %s)", row["id"], order_id)
-    return row_to_dict(row)
+    payment = row_to_dict(row)
+    # >>> KAFKA : un seul événement par remboursement (pas de doublon si on rappelle l'endpoint)
+    if refunded_now:
+        publish_payment_event("PaymentRefunded", payment)
+    return payment
 
 
 @app.post("/api/payments", status_code=201)
@@ -308,9 +322,12 @@ async def create_payment(body: PaymentRequest):
         if not ok:
             # Compensation : on annule le paiement pour rester cohérent
             with get_conn() as conn:
-                conn.execute(
-                    "UPDATE payments SET status = 'FAILED' WHERE id = %s", (payment_id,)
-                )
+                failed_row = conn.execute(
+                    "UPDATE payments SET status = 'FAILED' WHERE id = %s RETURNING *",
+                    (payment_id,),
+                ).fetchone()
+            # >>> KAFKA
+            await publish_event("PaymentFailed", row_to_dict(failed_row))
             raise ApiError(502, "Could not update order status; payment cancelled")
 
         # >>> RABBITMQ : 6) paiement confirmé -> demander la préparation de l'expédition
@@ -318,4 +335,12 @@ async def create_payment(body: PaymentRequest):
 
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM payments WHERE id = %s", (payment_id,)).fetchone()
-    return row_to_dict(row)
+    payment = row_to_dict(row)
+
+    # >>> KAFKA : le paiement est validé en base -> on prévient le tableau de bord
+    await publish_event(
+        "PaymentSucceeded" if payment["status"] == "SUCCESS" else "PaymentFailed", payment
+    )
+    return payment
+from saga_consumer import start_saga_consumer
+start_saga_consumer(refund_payment)
