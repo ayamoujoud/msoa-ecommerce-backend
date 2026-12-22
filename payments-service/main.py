@@ -33,7 +33,7 @@ PAYABLE_STATUSES = set(
     os.getenv("PAYABLE_STATUSES", "PENDING,CREATED,PENDING_PAYMENT").split(",")
 )
 
-app = FastAPI(title="Payments Service", version="2.0.0")
+app = FastAPI(title="Payments Service", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -224,6 +224,32 @@ def get_payment_by_order(order_id: str):
         ).fetchone()
     if row is None:
         raise ApiError(404, f"No payment found for order {order_id}")
+    return row_to_dict(row)
+
+
+@app.post("/api/payments/order/{order_id}/refund")
+def refund_payment(order_id: str):
+    """Transaction compensatoire de la Saga : rembourse le paiement réussi d'une
+    commande (SUCCESS -> REFUNDED). Idempotente : rappeler cet endpoint sur une
+    commande déjà remboursée renvoie simplement le paiement remboursé."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            UPDATE payments SET status = 'REFUNDED'
+            WHERE order_id = %s AND status = 'SUCCESS'
+            RETURNING *
+            """,
+            (order_id,),
+        ).fetchone()
+        if row is None:
+            row = conn.execute(
+                "SELECT * FROM payments WHERE order_id = %s AND status = 'REFUNDED' "
+                "ORDER BY created_at DESC LIMIT 1",
+                (order_id,),
+            ).fetchone()
+    if row is None:
+        raise ApiError(404, f"No successful payment to refund for order {order_id}")
+    logger.info("Paiement %s remboursé (commande %s)", row["id"], order_id)
     return row_to_dict(row)
 
 
