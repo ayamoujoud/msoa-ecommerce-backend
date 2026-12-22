@@ -155,21 +155,35 @@ services:
       - inventory-service
       - shipping-service
 
+  payments-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: payments_db
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_pwd}
+    volumes:
+      - payments_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payments -d payments_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   payments-service:
-    image: ayamoujoud/payments-service:1.0
+    image: ayamoujoud/payments-service:2.1
     environment:
       ORDERS_URL: http://orders-service:8084
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-ecommerce}
       RABBITMQ_PASS: ${RABBITMQ_PASSWORD:-ecommerce-local}
-      DB_PATH: /app/data/payments.db
-    volumes:
-      - payments_data:/app/data
+      DATABASE_URL: postgresql://payments:${PAYMENTS_DB_PASSWORD:-payments_pwd}@payments-db:5432/payments_db
     depends_on:
       orders-service:
         condition: service_started
       rabbitmq:
+        condition: service_healthy
+      payments-db:
         condition: service_healthy
 
   analytics-service:
