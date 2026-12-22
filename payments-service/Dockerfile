@@ -4,14 +4,14 @@ WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1 \
     RABBITMQ_HOST=rabbitmq \
+    RABBITMQ_PORT=5672 \
     ORDERS_URL=http://orders-service:8084 \
-    DB_PATH=/data/payments.db
+    DATABASE_URL=postgresql://payments:payments_pwd@payments-db:5432/payments_db
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --default-timeout=120 --retries 10 -r requirements.txt
 
 COPY . .
-RUN mkdir -p /data
 
 EXPOSE 8085
 

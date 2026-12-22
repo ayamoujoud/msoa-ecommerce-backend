@@ -1,7 +1,13 @@
+venv/
+.venv/
 __pycache__/
 *.pyc
 *.db
+sqlite_data/
+.env
 .git
 .gitignore
 README.md
 test_publish.py
+consumer.py
+migrate_sqlite_to_postgres.py
