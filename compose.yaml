@@ -1,4 +1,29 @@
 services:
+  dashboard-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: dashboard_db
+      POSTGRES_USER: dashboard
+      POSTGRES_PASSWORD: dashboard_pwd
+    volumes:
+      - dashboard_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U dashboard -d dashboard_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  dashboard-service:
+    build: ./dashboard-service
+    environment:
+      DATABASE_URL: postgresql://dashboard:dashboard_pwd@dashboard-db:5432/dashboard_db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "127.0.0.1:8087:8086"
+    depends_on:
+      dashboard-db:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
   kafka:
     image: apache/kafka:3.9.1
     environment:
@@ -34,7 +59,7 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
-        for t in auth-events ecommerce.events; do
+        for t in auth-events ecommerce.events inventory-events payments-events shipping-events; do
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists
         --topic $$t --partitions 3 --replication-factor 1 --config retention.ms=604800000 || exit 1;
         done
@@ -115,28 +140,29 @@ services:
         condition: service_completed_successfully
 
   inventory-db:
-    image: mysql:8.4
+    image: postgres:16
     environment:
-      MYSQL_DATABASE: inventory
-      MYSQL_USER: inventory
-      MYSQL_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-local}
-      MYSQL_ROOT_PASSWORD: ${INVENTORY_ROOT_PASSWORD:-inventory-root-local}
+      POSTGRES_DB: inventory
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-local}
     volumes:
-      - inventory_data:/var/lib/mysql
+      - inventory_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1'"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U inventory -d inventory"]
       interval: 5s
       timeout: 5s
-      retries: 30
+      retries: 20
 
   inventory-service:
-    image: ${INVENTORY_IMAGE:-msoa-lab6/inventory-service:1.0}
+    build: ./inventory-service
     environment:
       DB_HOST: inventory-db
-      DB_PORT: "3306"
+      DB_PORT: "5432"
       DB_USER: inventory
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-local}
       DB_NAME: inventory
+    ports:
+      - "127.0.0.1:8083:8083"
     depends_on:
       inventory-db:
         condition: service_healthy
@@ -193,6 +219,7 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+  
 
 volumes:
   kafka_data:
@@ -201,5 +228,9 @@ volumes:
   catalog_data:
   orders_data:
   payments_data:
+  payments_pgdata:
   inventory_data:
   rabbitmq_data:
+  inventory_pgdata:
+    external: true
+  dashboard_pgdata:
