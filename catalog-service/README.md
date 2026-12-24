@@ -1,309 +1,183 @@
 # Catalog Microservice - MSOA Shop
 
-Microservice indépendant de gestion du catalogue de produits,
+Microservice indépendant de gestion du catalogue de produits
 développé dans le cadre du module MSOA.
 
-## Technologies utilisées
+## Technologies
 
-- Python et FastAPI
-- PostgreSQL (anciennement SQLite)
-- Psycopg
-- REST API et Swagger
-- Apache Kafka
-- Docker et Docker Hub
-- Kubernetes
-- NGINX
+Python, FastAPI, PostgreSQL, Psycopg, REST, Swagger, Kafka,
+Docker, Kubernetes, NGINX, JWT, OAuth 2.0 et Keycloak.
 
-## LAB 1 - Domain Driven Design
+## Progression des Labs
 
-Le Catalog Service représente un Bounded Context responsable
-des informations commerciales des produits :
+### LAB 1 - Domain Driven Design
 
-- Identifiant
-- Nom
-- Catégorie
-- Prix
-- Description
-- Image
+Définition du Bounded Context Catalog, responsable des informations
+des produits : identifiant, nom, catégorie, prix, image et description.
+Les stocks et commandes sont gérés par des microservices distincts.
 
-La gestion des stocks appartient à Inventory Service.
-La gestion des commandes appartient à Orders Service.
+### LAB 2 - Building a Microservice
 
-Chaque microservice possède ses propres responsabilités
-et ses propres données.
+Développement d'une API REST avec FastAPI et SQLite pour consulter
+les produits, avec documentation Swagger et intégration React.
 
-## LAB 2 - Building a Microservice
+### LAB 3 - API Contracts and Versioning
 
-Développement du Catalog Service avec FastAPI et SQLite.
+Maintien de deux versions compatibles de l'API :
 
-Fonctionnalités :
+- V1 : prix numérique.
+- V2 : prix sous forme d'objet contenant le montant et la devise MAD.
 
-- Consultation de la liste des produits.
-- Consultation d'un produit par son identifiant.
-- Documentation automatique avec Swagger.
-- Intégration avec le frontend React.
-- Gestion des erreurs HTTP.
+### LAB 4 - Microservice Communication
 
-## LAB 3 - API Contracts and Versioning
-
-Mise en place de deux versions de l'API REST.
-
-### API V1
-
-Le prix est représenté par une valeur numérique.
-
-```json
-{
-  "price": 8499
-}
-```
-
-### API V2
-
-Le prix est représenté par un objet contenant
-le montant et la devise.
-
-```json
-{
-  "price": {
-    "amount": 8499,
-    "currency": "MAD"
-  }
-}
-```
-
-La version V1 est conservée pour assurer
-la compatibilité avec les anciens clients.
-
-## LAB 4 - Microservice Communication
-
-Intégration d'Apache Kafka pour la communication
-événementielle entre microservices.
-
-Catalog Service joue le rôle de Kafka Producer.
+Publication d'événements Kafka lors des consultations de produits.
 
 - Topic : `ecommerce.events`
 - Event : `ProductConsulted`
 - Source : `catalog`
 
-Structure de l'événement :
+### LAB 5 - API Gateway and Service Discovery
 
-```json
-{
-  "eventId": "uuid",
-  "eventType": "ProductConsulted",
-  "source": "catalog",
-  "productId": 1,
-  "timestamp": "ISO-8601"
-}
-```
+Intégration de Catalog dans l'architecture globale de l'API Gateway,
+point d'entrée commun des microservices.
 
-L'événement est publié lors d'une requête POST
-de consultation d'un produit.
+### LAB 6 - Containerization
 
-## LAB 5 - API Gateway and Service Discovery
+Conteneurisation avec Docker, gestion des dépendances,
+configuration par variables d'environnement et stockage persistant.
 
-Intégration du Catalog Service avec l'API Gateway
-du projet e-commerce.
+Image publiée : `ouatile/catalog-service:1.0`.
 
-L'API Gateway fournit un point d'entrée commun
-pour accéder aux différents microservices.
+### LAB 7 - Kubernetes and NGINX
 
-Le Gateway est géré séparément du Catalog Service.
+Déploiement Kubernetes avec trois replicas, Service ClusterIP,
+reverse proxy NGINX, Weighted Round Robin et validation du self-healing.
 
-## LAB 6 - Containerization
+### LAB 8 - Database Migration
 
-Conteneurisation du Catalog Service avec Docker.
+Migration des six produits originaux du professeur de SQLite
+vers PostgreSQL avec Psycopg.
 
-- Création du Dockerfile.
-- Gestion des dépendances avec requirements.txt.
-- Exclusion des fichiers inutiles avec .dockerignore.
-- Configuration de Kafka avec des variables d'environnement.
-- Persistance des données initialement assurée
-  par un volume Docker SQLite.
-- Publication de l'image sur Docker Hub.
+- Choix de PostgreSQL : transactions ACID et intégrité relationnelle.
+- Stratégie proposée : Single Leader, réplication asynchrone,
+  priorité à la cohérence en cas de partition.
+- Déploiement réel : une instance PostgreSQL avec stockage persistant.
+- Gestion des identifiants via Kubernetes Secrets.
 
-Image initiale :
+Image publiée : `ouatile/catalog-service:2.0`.
 
-```text
-ouatile/catalog-service:1.0
-```
+### LAB 9 - Resilience and Security
 
-## LAB 7 - Kubernetes and NGINX
+#### Problem 1 - HPA
 
-Orchestration du Catalog Service avec Kubernetes.
+Autoscaling selon la consommation CPU :
 
-- Deployment avec 3 replicas.
-- Service Kubernetes de type ClusterIP.
-- Reverse proxy NGINX.
-- Weighted Round Robin avec les poids 1, 2 et 3.
-- Test de répartition des requêtes.
-- Test de self-healing après suppression d'un pod.
-- Communication avec Kafka dans Kubernetes.
+- CPU request : 200m
+- Target CPU : 70%
+- Minimum replicas : 1
+- Maximum replicas : 6
 
-Les adresses IP statiques de NGINX doivent être
-actualisées lorsque les pods changent d'adresse.
+| Scenario | Theoretical CPU | Theoretical replicas | Observed CPU | Observed replicas |
+|----------|-----------------|----------------------|--------------|-------------------|
+| Regular Hours | 20% | 1 | 1% | 1 |
+| Flash Sale | 90% | 4 | 219% | 6 |
 
-## LAB 8 - Database Migration
+Scale-Up et Scale-Down validés.
+NGINX utilise désormais le Service Kubernetes au lieu des IP statiques.
 
-### Choix de PostgreSQL
+#### Problem 2 - JWT
 
-PostgreSQL a été choisi pour :
+Validation locale des JWT avec RS256 et JWKS dans `security.py`.
+Contrôle de la signature, de l'expiration, de l'audience et des rôles.
 
-- La structure relationnelle des données du catalogue.
-- Les transactions ACID.
-- Les contraintes d'intégrité.
-- La précision des prix avec le type NUMERIC.
-- La prise en charge des accès concurrents.
+- Rôles : admin, customer, supplier.
+- Validité configurée : 15 minutes.
+- Tests de sécurité : 401, 403 et 200.
+- Intégration finale avec Auth et Gateway à coordonner.
 
-### Stratégie de réplication
+#### Problem 3 - mTLS
 
-- Architecture proposée : Single Leader.
-- Réplication proposée : Asynchronous.
-- Priorité CAP : privilégier la cohérence
-  en cas de partition réseau.
+Communication sélectionnée : Orders et Payments.
+Aucune implémentation mTLS spécifique dans Catalog.
 
-La réplication asynchrone peut entraîner un retard
-des répliques et une perte de transactions récentes
-lors d'un basculement.
+#### Problem 4 - OAuth 2.0
 
-Le déploiement actuel utilise une seule instance
-PostgreSQL. La réplication reste un choix architectural.
+Accès sécurisé des fournisseurs via Keycloak et Authorization Code
+Flow avec PKCE S256.
 
-### Migration des données
+- Realm : `msoa-shop`
+- Client : `catalog-client`
+- Audience : `catalog-api`
+- Scopes : `catalog:create`, `catalog:update`
 
-Migration des 6 produits originaux fournis
-par le professeur depuis SQLite vers PostgreSQL.
-
-- Script de migration Python : migration/migrate.py.
-- Remplacement de sqlite3 par Psycopg.
-- Conservation des identifiants et données originales.
-- Conservation des API V1 et V2.
-- Conservation de la communication Kafka.
-
-### Déploiement PostgreSQL
-
-- PostgreSQL sous Docker avec volume persistant.
-- PostgreSQL sous Kubernetes avec PVC.
-- Kubernetes Secret pour les identifiants de connexion.
-- Base PostgreSQL commune aux 3 replicas Catalog.
-- Nouvelle image Docker version 2.0.
+Ajout de `supplier_id` dans PostgreSQL pour contrôler la propriété
+des produits. Le fournisseur peut créer et modifier ses propres
+produits. La modification des prix reste réservée aux administrateurs.
 
 ## Architecture actuelle
 
 ```text
-Frontend React
-      |
- API Gateway
-      |
-    NGINX
-      |
-  Catalog Service
-  (3 replicas)
-      |
-  PostgreSQL
-
-Catalog Service ---> Kafka ---> Consumers
+Frontend / API Gateway
+          |
+        NGINX
+          |
+     Catalog Service <--- Keycloak (JWT / OAuth2)
+    HPA: 1-6 replicas
+       |       |
+ PostgreSQL   Kafka
 ```
 
-Le Gateway appartient à l'architecture globale du projet.
-Le chemin directement testé est NGINX vers Catalog.
+Keycloak est utilisé localement pour les tests de sécurité.
 
 ## API Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | /products | Liste des produits V1 |
-| GET | /products/{id} | Produit V1 |
-| GET | /v2/products | Liste des produits V2 |
-| GET | /v2/products/{id} | Produit V2 |
-| POST | /products/{id}/consultations | Publication Kafka |
-| GET | /docs | Documentation Swagger |
+| Method | Endpoint | Access |
+|--------|----------|--------|
+| GET | /products | Public |
+| GET | /products/{id} | Public |
+| GET | /v2/products | Public |
+| GET | /v2/products/{id} | Public |
+| POST | /products/{id}/consultations | Authenticated |
+| PATCH | /products/{id}/price | Admin |
+| POST | /products | Supplier/Admin + create scope |
+| PUT | /products/{id} | Owner/Admin + update scope |
+| GET | /docs | Swagger |
 
-## Installation et exécution locale
-
-Prérequis :
-
-- Python
-- PostgreSQL
-- Kafka pour la publication des événements
-
-Installer les dépendances :
+## Installation
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-Configurer la connexion PostgreSQL :
+Configurer les variables d'environnement :
+
+- `CATALOG_DATABASE_URL`
+- `KAFKA_BOOTSTRAP_SERVERS`
+- `JWT_ISSUER`
+- `JWT_AUDIENCE`
+- `JWT_JWKS_URL`
+
+Appliquer les migrations PostgreSQL :
+
+- `migration/migrate.py` : import des données SQLite originales.
+- `migration/add_supplier.sql` : propriété des produits et génération
+  automatique des identifiants.
+
+Lancer le service localement :
 
 ```powershell
-$env:CATALOG_DATABASE_URL = "postgresql://USER:PASSWORD@localhost:5433/catalog_db"
+python -m uvicorn main:app --port 8092
 ```
 
-Placer le fichier SQLite original du professeur
-dans `migration/catalog.db`, puis lancer la migration :
+Swagger local : http://localhost:8092/docs
 
-```powershell
-python migration/migrate.py
-```
-
-Démarrer Catalog Service :
-
-```powershell
-python -m uvicorn main:app --port 8082
-```
-
-Swagger :
-
-http://localhost:8082/docs
+Swagger Kubernetes via NGINX : http://localhost:8088/docs
 
 ## Docker Hub
 
-Image actuelle :
-
-```text
-ouatile/catalog-service:2.0
-```
-
-Repository :
+Image actuelle : `ouatile/catalog-service:3.0`
 
 https://hub.docker.com/r/ouatile/catalog-service
-
-## Structure principale du projet
-
-```text
-catalog-service/
-├── main.py
-├── kafka_producer.py
-├── requirements.txt
-├── Dockerfile
-├── .dockerignore
-├── .gitignore
-├── deployment.yaml
-├── service.yaml
-├── postgres.yaml
-├── nginx.conf
-├── nginx-configmap.yaml
-├── nginx-deployment.yaml
-├── nginx-service.yaml
-├── migration/
-│   ├── migrate.py
-│   ├── schema.sql
-│   └── seed.sql
-└── README.md
-```
-
-## Tests et validation
-
-- API REST V1 et V2 : validées.
-- Publication des événements Kafka : validée.
-- Dockerisation : validée.
-- Kubernetes avec 3 replicas : validé.
-- Load Balancing NGINX : validé.
-- Self-healing Kubernetes au Lab 7 : validé.
-- Migration des 6 produits : validée.
-- Connexion FastAPI avec PostgreSQL : validée.
-- Persistance PostgreSQL après redémarrage : validée.
 
 ## Auteur
 

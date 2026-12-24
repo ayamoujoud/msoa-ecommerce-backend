@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: catalog
-          image: ouatile/catalog-service:2.0
+          image: ouatile/catalog-service:3.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8082
@@ -26,9 +26,15 @@ spec:
                 secretKeyRef:
                   name: catalog-db-secret
                   key: database-url
+            - name: JWT_ISSUER
+              value: "http://localhost:8090/realms/msoa-shop"
+            - name: JWT_AUDIENCE
+              value: "catalog-api"
+            - name: JWT_JWKS_URL
+              value: "http://host.docker.internal:8090/realms/msoa-shop/protocol/openid-connect/certs"
           resources:
             requests:
-              cpu: "100m"
+              cpu: "200m"
               memory: "128Mi"
             limits:
               cpu: "500m"
