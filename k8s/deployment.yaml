@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: inventory-container
-          image: hajar21/inventory-service:1.0
+          image: hajar21/inventory-service:3.0
           imagePullPolicy: Always
 
           ports:
