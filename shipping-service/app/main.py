@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from uuid import uuid4
 from datetime import datetime, timezone
-
+from .auth import require_roles
 from .kafka_producer import publish_shipping_event
 from .database import Base, engine, get_db
 from .models import (
@@ -55,7 +55,7 @@ async def http_exception_handler(request, exc):
     )
 
 
-# Vérifier le fonctionnement du service
+# Vérifier le fonctionnement du service (route publique)
 @app.get("/")
 def home():
     return {
@@ -64,17 +64,21 @@ def home():
     }
 
 
-# 1. GET : récupérer toutes les expéditions
+# 1. GET : récupérer toutes les expéditions (réservé à ADMIN)
 @app.get("/api/shipments", response_model=list[ShipmentResponse])
-def get_shipments(db: Session = Depends(get_db)):
+def get_shipments(
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("ADMIN"))
+):
     return db.query(Shipment).all()
 
 
-# 2. GET : récupérer une expédition par commande
+# 2. GET : récupérer une expédition par commande (ADMIN ou CUSTOMER)
 @app.get("/api/shipments/order/{orderId}", response_model=ShipmentResponse)
 def get_shipment_by_order(
     orderId: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("ADMIN", "CUSTOMER"))
 ):
     shipment = db.query(Shipment).filter(
         Shipment.orderId == orderId
@@ -89,11 +93,12 @@ def get_shipment_by_order(
     return shipment
 
 
-# 3. POST : créer une expédition
+# 3. POST : créer une expédition (ADMIN ou SERVICE)
 @app.post("/api/shipments", status_code=201, response_model=ShipmentResponse)
 def create_shipment(
     data: ShipmentCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("ADMIN", "SERVICE"))
 ):
     existing = db.query(Shipment).filter(
         Shipment.orderId == data.orderId
@@ -130,12 +135,13 @@ def create_shipment(
     return shipment
 
 
-# 4. PATCH : modifier le statut d'une expédition
+# 4. PATCH : modifier le statut d'une expédition (ADMIN ou CARRIER)
 @app.patch("/api/shipments/{id}/status", response_model=ShipmentResponse)
 def update_shipment_status(
     id: str,
     data: ShipmentStatusUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("ADMIN", "CARRIER"))
 ):
     shipment = db.query(Shipment).filter(
         Shipment.id == id
