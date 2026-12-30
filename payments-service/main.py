@@ -8,10 +8,14 @@ from datetime import datetime, timezone
 import httpx
 import psycopg
 from psycopg.rows import dict_row
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+# >>> JWT
+from auth import get_current_user, require_roles
 
 # >>> RABBITMQ
 from rabbitmq_publisher import publish_shipment_requested
@@ -36,7 +40,7 @@ PAYABLE_STATUSES = set(
     os.getenv("PAYABLE_STATUSES", "PENDING,CREATED,PENDING_PAYMENT").split(",")
 )
 
-app = FastAPI(title="Payments Service", version="2.2.0")
+app = FastAPI(title="Payments Service", version="2.3.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -58,6 +62,16 @@ async def api_error_handler(request: Request, exc: ApiError):
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.message, "message": exc.message},
+    )
+
+
+# >>> JWT : même format JSON pour les erreurs 401 / 403
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(request: Request, exc: StarletteHTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": exc.detail, "message": exc.detail},
+        headers=getattr(exc, "headers", None),
     )
 
 
@@ -210,7 +224,15 @@ def health():
 
 
 @app.get("/api/payments")
-def list_payments(userId: str | None = None):
+def list_payments(
+    userId: str | None = None,
+    user: dict = Depends(require_roles("CUSTOMER", "ADMIN")),
+):
+    # JWT : un client ne peut lister que SES paiements, un admin peut tout voir
+    if user["role"] != "ADMIN":
+        if userId and userId != user["sub"]:
+            raise ApiError(403, "Access denied")
+        userId = user["sub"]
     with get_conn() as conn:
         if userId:
             rows = conn.execute(
@@ -225,7 +247,10 @@ def list_payments(userId: str | None = None):
 
 
 @app.get("/api/payments/order/{order_id}")
-def get_payment_by_order(order_id: str):
+def get_payment_by_order(
+    order_id: str,
+    user: dict = Depends(require_roles("CUSTOMER", "ADMIN")),
+):
     with get_conn() as conn:
         row = conn.execute(
             "SELECT * FROM payments WHERE order_id = %s ORDER BY created_at DESC LIMIT 1",
@@ -233,10 +258,17 @@ def get_payment_by_order(order_id: str):
         ).fetchone()
     if row is None:
         raise ApiError(404, f"No payment found for order {order_id}")
+    if user["role"] != "ADMIN" and row["user_id"] != user["sub"]:
+        raise ApiError(403, "Access denied")
     return row_to_dict(row)
 
 
-@app.post("/api/payments/order/{order_id}/refund")
+# JWT : seul un ADMIN peut appeler cet endpoint en HTTP. La fonction reste appelable
+# directement par la Saga Kafka (saga_consumer.py), qui n'a pas de JWT.
+@app.post(
+    "/api/payments/order/{order_id}/refund",
+    dependencies=[Depends(require_roles("ADMIN"))],
+)
 def refund_payment(order_id: str):
     """Transaction compensatoire de la Saga : rembourse le paiement réussi d'une
     commande (SUCCESS -> REFUNDED). Idempotente : rappeler cet endpoint sur une
@@ -268,13 +300,20 @@ def refund_payment(order_id: str):
 
 
 @app.post("/api/payments", status_code=201)
-async def create_payment(body: PaymentRequest):
+async def create_payment(
+    body: PaymentRequest,
+    user: dict = Depends(require_roles("CUSTOMER", "ADMIN")),
+):
     method = body.method.upper().strip()
     if method not in ALLOWED_METHODS:
         raise ApiError(400, f"Invalid payment method: {body.method}")
 
     # 1) Vérifier la commande auprès de Orders (source de vérité)
     order = await fetch_order(body.orderId)
+
+    # JWT : un client ne peut payer que sa propre commande
+    if user["role"] != "ADMIN" and str(order.get("userId")) != user["sub"]:
+        raise ApiError(403, "Access denied")
 
     # 2) Pas de double paiement
     with get_conn() as conn:
@@ -342,5 +381,8 @@ async def create_payment(body: PaymentRequest):
         "PaymentSucceeded" if payment["status"] == "SUCCESS" else "PaymentFailed", payment
     )
     return payment
+
+
+# >>> SAGA : remboursements déclenchés par les événements Kafka (OrderCancelled, ShipmentFailed)
 from saga_consumer import start_saga_consumer
 start_saga_consumer(refund_payment)
