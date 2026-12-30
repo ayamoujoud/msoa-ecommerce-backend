@@ -4,8 +4,6 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-# Même secret que le service Auth (variable AUTH_JWT_SECRET côté Auth).
-# Pas de valeur par défaut : sans secret, le service refuse de démarrer.
 JWT_SECRET = os.getenv("JWT_SECRET")
 if not JWT_SECRET or len(JWT_SECRET) < 32:
     raise RuntimeError(
@@ -21,8 +19,8 @@ bearer_scheme = HTTPBearer(auto_error=False)
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
 ) -> dict:
-    """Vérifie le JWT localement (signature, expiration, émetteur, claims requis).
-    Aucun appel au service Auth : c'est ce qui rend le service indépendant."""
+    """Vérifie le JWT localement : token utilisateur (service Auth)
+    ou token partenaire (serveur OAuth)."""
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=401,
@@ -30,13 +28,28 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     try:
-        payload = jwt.decode(
-            credentials.credentials,
-            JWT_SECRET,
-            algorithms=[JWT_ALGORITHM],
-            issuer=JWT_ISSUER,
-            options={"require": ["exp", "iat", "iss", "sub", "role"]},
-        )
+        token = credentials.credentials
+        # Lecture non vérifiée, uniquement pour choisir la clé de vérification
+        unverified = jwt.decode(token, options={"verify_signature": False})
+        oauth_key = os.getenv("OAUTH_JWT_SECRET")
+        if oauth_key and unverified.get("iss") == "oauth-server":
+            payload = jwt.decode(
+                token,
+                oauth_key,
+                algorithms=[JWT_ALGORITHM],
+                issuer="oauth-server",
+                audience="payments-api",
+                options={"require": ["exp", "iat", "iss", "sub", "aud"]},
+            )
+            payload["role"] = "PARTNER"
+        else:
+            payload = jwt.decode(
+                token,
+                JWT_SECRET,
+                algorithms=[JWT_ALGORITHM],
+                issuer=JWT_ISSUER,
+                options={"require": ["exp", "iat", "iss", "sub", "role"]},
+            )
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=401,
@@ -61,3 +74,12 @@ def require_roles(*allowed_roles: str):
         return user
 
     return checker
+
+
+def require_payments_read(user: dict = Depends(get_current_user)) -> dict:
+    """Lecture des paiements : client, admin, ou partenaire avec payments:read."""
+    if user.get("role") in ("CUSTOMER", "ADMIN"):
+        return user
+    if user.get("role") == "PARTNER" and "payments:read" in user.get("scope", "").split():
+        return user
+    raise HTTPException(status_code=403, detail="Insufficient permissions")

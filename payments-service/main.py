@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 # >>> JWT
-from auth import get_current_user, require_roles
+from auth import get_current_user, require_roles, require_payments_read
 
 # >>> RABBITMQ
 from rabbitmq_publisher import publish_shipment_requested
@@ -226,10 +226,10 @@ def health():
 @app.get("/api/payments")
 def list_payments(
     userId: str | None = None,
-    user: dict = Depends(require_roles("CUSTOMER", "ADMIN")),
+    user: dict = Depends(require_payments_read),
 ):
     # JWT : un client ne peut lister que SES paiements, un admin peut tout voir
-    if user["role"] != "ADMIN":
+    if user["role"] == "CUSTOMER":
         if userId and userId != user["sub"]:
             raise ApiError(403, "Access denied")
         userId = user["sub"]
@@ -249,7 +249,7 @@ def list_payments(
 @app.get("/api/payments/order/{order_id}")
 def get_payment_by_order(
     order_id: str,
-    user: dict = Depends(require_roles("CUSTOMER", "ADMIN")),
+    user: dict = Depends(require_payments_read),
 ):
     with get_conn() as conn:
         row = conn.execute(
@@ -258,7 +258,7 @@ def get_payment_by_order(
         ).fetchone()
     if row is None:
         raise ApiError(404, f"No payment found for order {order_id}")
-    if user["role"] != "ADMIN" and row["user_id"] != user["sub"]:
+    if user["role"] == "CUSTOMER" and row["user_id"] != user["sub"]:
         raise ApiError(403, "Access denied")
     return row_to_dict(row)
 
