@@ -10,4 +10,4 @@ sqlite_data/
 README.md
 test_publish.py
 consumer.py
-migrate_sqlite_to_postgres.py
+migrate_sqlite_to_postgres.pymtls/
