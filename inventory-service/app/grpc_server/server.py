@@ -1,6 +1,8 @@
 
 from concurrent import futures
 import grpc
+import os
+from pathlib import Path
 from fastapi import HTTPException
 from pydantic import ValidationError
 
@@ -83,7 +85,17 @@ def start_server():
         server
     )
 
-    server.add_insecure_port("[::]:50051")
+    directory = os.getenv("INVENTORY_TLS_DIR")
+    if directory:
+        tls = Path(directory)
+        credentials = grpc.ssl_server_credentials(
+            [((tls / "tls.key").read_bytes(), (tls / "tls.crt").read_bytes())],
+            root_certificates=(tls / "ca.crt").read_bytes(),
+            require_client_auth=True,
+        )
+        server.add_secure_port("[::]:50051", credentials)
+    else:
+        return None
 
     server.start()
 

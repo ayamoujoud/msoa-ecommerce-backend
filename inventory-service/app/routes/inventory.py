@@ -1,4 +1,5 @@
-
+from pydantic import BaseModel, Field
+from app.security import require_scope
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -46,7 +47,7 @@ def prepare_events(inventories):
 
 
 # 1. Get stock
-@router.get("/{productId}")
+@router.get("/{productId}", dependencies=[Depends(require_scope("inventory:read"))])
 def get_inventory(
     productId: int,
     db: Session = Depends(get_db)
@@ -68,7 +69,7 @@ def get_inventory(
 
 
 # 2. Check availability
-@router.post("/check")
+@router.post("/check", dependencies=[Depends(require_scope("inventory:read"))])
 def check_inventory(
     data: InventoryRequest,
     db: Session = Depends(get_db)
@@ -89,7 +90,7 @@ def check_inventory(
 
 
 # 3. Reserve stock - Transaction locale Saga
-@router.post("/reserve")
+@router.post("/reserve", dependencies=[Depends(require_scope("inventory:reserve"))])
 def reserve_inventory(
     data: InventoryRequest,
     db: Session = Depends(get_db)
@@ -149,7 +150,7 @@ def reserve_inventory(
 
 
 # 4. Release stock - Compensation Saga
-@router.post("/release")
+@router.post("/release", dependencies=[Depends(require_scope("inventory:reserve"))])
 def release_inventory(
     data: InventoryRequest,
     db: Session = Depends(get_db)
@@ -206,3 +207,19 @@ def release_inventory(
         "success": True,
         "message": "Stock released successfully"
     }
+
+
+class StockUpdate(BaseModel):
+    stock: int = Field(strict=True, ge=0, le=2147483647)
+
+
+@router.put("/{productId}", dependencies=[Depends(require_scope("inventory:write"))])
+def update_stock(productId: int, data: StockUpdate, db: Session = Depends(get_db)):
+    row = db.query(Inventory).filter(Inventory.product_id == productId).with_for_update().first()
+    if row is None:
+        raise HTTPException(404, "Product inventory not found")
+    row.quantity_available = data.stock
+    event = prepare_events([(row, 0)])[0]
+    db.commit()
+    publish_inventory_event("StockUpdated", event)
+    return {"productId": productId, "stock": data.stock}

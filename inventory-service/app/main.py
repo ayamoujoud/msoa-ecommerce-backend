@@ -19,7 +19,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        grpc_server.stop(grace=5).wait()
+        if grpc_server is not None:
+            grpc_server.stop(grace=5).wait()
 
 
 app = FastAPI(

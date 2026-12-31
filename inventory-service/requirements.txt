@@ -19,3 +19,4 @@ uvicorn==0.54.0
 grpcio==1.86.0
 protobuf==7.37.0
 kafka-python==2.3.0
+PyJWT==2.10.1

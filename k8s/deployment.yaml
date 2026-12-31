@@ -13,9 +13,13 @@ spec:
       labels:
         app: inventory
     spec:
+      volumes:
+        - name: tls
+          secret:
+            secretName: inventory-grpc-tls
       containers:
         - name: inventory-container
-          image: hajar21/inventory-service:3.0
+          image: hajar21/inventory-service:lab9
           imagePullPolicy: Always
 
           ports:
@@ -26,11 +30,20 @@ spec:
               containerPort: 50051
               protocol: TCP
 
+          volumeMounts:
+            - name: tls
+              mountPath: /run/inventory-tls
+              readOnly: true
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
           env:
+            - name: INVENTORY_TLS_DIR
+              value: /run/inventory-tls
             - name: DB_HOST
               value: inventory-db
             - name: DB_PORT
-              value: "3306"
+              value: "5432"
             - name: DB_USER
               value: inventory
             - name: DB_NAME
@@ -39,11 +52,17 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: inventory-db-secret
-                  key: MYSQL_PASSWORD
+                  key: POSTGRES_PASSWORD
+            - name: AUTH_JWT_SECRET
+              valueFrom: {secretKeyRef: {name: inventory-jwt-config, key: AUTH_JWT_SECRET}}
+            - name: INVENTORY_JWT_ISSUER
+              valueFrom: {secretKeyRef: {name: inventory-jwt-config, key: INVENTORY_JWT_ISSUER}}
+            - name: INVENTORY_JWT_AUDIENCE
+              valueFrom: {secretKeyRef: {name: inventory-jwt-config, key: INVENTORY_JWT_AUDIENCE}}
 
           resources:
             requests:
-              cpu: "100m"
+              cpu: "200m"
               memory: "128Mi"
             limits:
               cpu: "500m"
