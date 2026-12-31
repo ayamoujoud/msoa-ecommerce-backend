@@ -12,13 +12,14 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copie du dossier app/ et du script de démarrage
+# Copie du dossier app/, des certificats mTLS et du script de démarrage
 COPY app/ ./app/
+COPY certs/ ./certs/
 COPY start.sh .
 RUN chmod +x start.sh
 
-# Q7.a : Déclaration du port d'écoute (adapte si ton service utilise un autre port)
+# Q7.a : Déclaration du port d'écoute
 EXPOSE 8086
 
-# Q7.b : Lancement du consumer RabbitMQ + API FastAPI
+# Q7.b : Lancement du consumer RabbitMQ + API FastAPI (avec mTLS)
 CMD ["./start.sh"]

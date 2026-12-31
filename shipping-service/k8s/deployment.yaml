@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: shipping-container
-          image: fatimazahraab/shipping-service:1.0
+          image: fatimazahraab/shipping-service:4.0
           ports:
             - containerPort: 8086
           env:
